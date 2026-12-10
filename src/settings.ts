@@ -1,3 +1,5 @@
+import { normalizePath } from "obsidian";
+
 import { MediaType, Provider } from "@/types";
 
 export enum FrontmatterCase {
@@ -118,32 +120,39 @@ export const DEFAULT_SETTINGS: MediaTrackerSettings = {
 	recent_locales: {},
 };
 
+export function normalize_user_path(path: string): string {
+	const trimmed = path.trim();
+	if (!trimmed) return "";
+	const normalized = normalizePath(trimmed);
+	return normalized === "/" ? "" : normalized;
+}
+
 export function folder_for(settings: MediaTrackerSettings, type: MediaType): string {
 	switch (type) {
 		case "movie":
-			return settings.movies_folder;
+			return normalize_user_path(settings.movies_folder);
 		case "tv":
-			return settings.tv_folder;
+			return normalize_user_path(settings.tv_folder);
 		case "season":
-			return settings.seasons_folder;
+			return normalize_user_path(settings.seasons_folder);
 		case "videogame":
-			return settings.games_folder;
+			return normalize_user_path(settings.games_folder);
 		case "book":
-			return settings.books_folder;
+			return normalize_user_path(settings.books_folder);
 	}
 }
 
 export function template_for(settings: MediaTrackerSettings, type: MediaType): string {
 	switch (type) {
 		case "movie":
-			return settings.template_movie;
+			return normalize_user_path(settings.template_movie);
 		case "tv":
-			return settings.template_tv;
+			return normalize_user_path(settings.template_tv);
 		case "season":
-			return settings.template_season;
+			return normalize_user_path(settings.template_season);
 		case "videogame":
-			return settings.template_game;
+			return normalize_user_path(settings.template_game);
 		case "book":
-			return settings.template_book;
+			return normalize_user_path(settings.template_book);
 	}
 }

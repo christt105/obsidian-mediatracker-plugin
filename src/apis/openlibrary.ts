@@ -162,7 +162,7 @@ export class OpenLibraryClient {
 			if (!matches.length) return null;
 			return matches.find(e => (e.covers ?? []).some(c => c > 0)) ?? matches[0];
 		} catch (error) {
-			console.warn("Media Tracker: could not fetch Open Library editions", error);
+			console.debug("Media Tracker: could not fetch Open Library editions", error);
 			return null;
 		}
 	}
@@ -174,7 +174,7 @@ export class OpenLibraryClient {
 			if (typeof desc === "string") return desc;
 			if (desc?.value) return desc.value;
 		} catch (error) {
-			console.warn("Media Tracker: could not fetch Open Library description", error);
+			console.debug("Media Tracker: could not fetch Open Library description", error);
 		}
 		return "";
 	}
