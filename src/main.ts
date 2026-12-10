@@ -1,10 +1,11 @@
-import { Notice, Plugin, TFile } from "obsidian";
+import { Notice, Plugin, TFile, normalizePath } from "obsidian";
 
 import { MediaData, MediaImage, MediaType, Provider, SearchResult } from "@/types";
 import {
 	DEFAULT_SETTINGS,
 	MediaTrackerSettings,
 	folder_for,
+	normalize_user_path,
 	template_for,
 } from "@/settings";
 import { MediaTrackerSettingTab } from "@/settings_tab";
@@ -45,17 +46,29 @@ export default class MediaTrackerPlugin extends Plugin {
 		this.addCommand({
 			id: "create-season",
 			name: "Create season (from active show note)",
-			callback: () => this.run(() => this.create_season()),
+			checkCallback: (checking) => {
+				if (!this.is_tv_note()) return false;
+				if (!checking) void this.run(() => this.create_season());
+				return true;
+			},
 		});
 		this.addCommand({
 			id: "search-steam-id",
 			name: "Search Steam app ID (for active note)",
-			callback: () => this.run(() => this.search_steam_id()),
+			checkCallback: (checking) => {
+				if (!this.has_active_markdown_file()) return false;
+				if (!checking) void this.run(() => this.search_steam_id());
+				return true;
+			},
 		});
 		this.addCommand({
 			id: "update-images",
 			name: "Update images (cover / banner)",
-			callback: () => this.run(() => this.update_images()),
+			checkCallback: (checking) => {
+				if (!this.has_active_markdown_file()) return false;
+				if (!checking) void this.run(() => this.update_images());
+				return true;
+			},
 		});
 		this.addCommand({
 			id: "create-views-base",
@@ -258,7 +271,7 @@ export default class MediaTrackerPlugin extends Plugin {
 			try {
 				media.thetvdb_id = await this.tmdb().get_tvdb_id(selected.id);
 			} catch (error) {
-				console.warn("Media Tracker: could not fetch TheTVDB id", error);
+				console.debug("Media Tracker: could not fetch TheTVDB id", error);
 			}
 		}
 		return media;
@@ -350,7 +363,7 @@ export default class MediaTrackerPlugin extends Plugin {
 				}
 			}
 		} catch (error) {
-			console.warn("Media Tracker: could not fetch season details", error);
+			console.debug("Media Tracker: could not fetch season details", error);
 		}
 
 		const new_file = await this.create_note(media);
@@ -421,9 +434,11 @@ export default class MediaTrackerPlugin extends Plugin {
 
 	private async create_views_base() {
 		// Place the base alongside the media folders (their common parent).
-		const movies = this.settings.movies_folder;
+		const movies = normalize_user_path(this.settings.movies_folder);
 		const parent = movies.includes("/") ? movies.split("/").slice(0, -1).join("/") : "";
-		const path = parent ? `${parent}/Media Tracker Views.base` : "Media Tracker Views.base";
+		const path = normalizePath(
+			parent ? `${parent}/Media Tracker Views.base` : "Media Tracker Views.base",
+		);
 
 		await this.ensure_folder(parent);
 
@@ -434,7 +449,7 @@ export default class MediaTrackerPlugin extends Plugin {
 				await this.open_note(existing);
 				return;
 			}
-			await this.app.vault.modify(existing, MEDIA_VIEWS_BASE);
+			await this.app.vault.process(existing, () => MEDIA_VIEWS_BASE);
 			await this.open_note(existing);
 			new Notice("Media views updated.");
 			return;
@@ -493,7 +508,7 @@ export default class MediaTrackerPlugin extends Plugin {
 					images.push(...(await this.thetvdb_av_images(thetvdb_id, type, kind, season_number)));
 				}
 			} catch (error) {
-				console.warn(`Media Tracker: ${provider} images failed`, error);
+				console.debug(`Media Tracker: ${provider} images failed`, error);
 			}
 		}
 		if (!images.length) {
@@ -520,7 +535,7 @@ export default class MediaTrackerPlugin extends Plugin {
 			try {
 				images = await tmdb.get_images(id, "season", "poster", languages, season_number);
 			} catch (error) {
-				console.warn("Media Tracker: TMDB season images unavailable, using show", error);
+				console.debug("Media Tracker: TMDB season images unavailable, using show", error);
 			}
 		}
 		if (!images.length) images = await tmdb.get_images(id, "tv", kind, languages);
@@ -621,7 +636,7 @@ export default class MediaTrackerPlugin extends Plugin {
 		const contents = render_note(media, this.settings, template_contents);
 		const folder = folder_for(this.settings, media.type);
 		const file_name = this.build_file_name(media);
-		const path = folder ? `${folder}/${file_name}` : file_name;
+		const path = normalizePath(folder ? `${folder}/${file_name}` : file_name);
 
 		await this.ensure_folder(folder);
 
@@ -655,7 +670,7 @@ export default class MediaTrackerPlugin extends Plugin {
 			try {
 				await this.app.vault.createFolder(folder);
 			} catch (error) {
-				console.warn("Media Tracker: could not create folder", error);
+				console.debug("Media Tracker: could not create folder", error);
 			}
 		}
 	}
@@ -682,6 +697,17 @@ export default class MediaTrackerPlugin extends Plugin {
 	}
 
 	// --- Misc helpers ---------------------------------------------------------
+
+	private has_active_markdown_file(): boolean {
+		const file = this.app.workspace.getActiveFile();
+		return !!file && file.extension === "md";
+	}
+
+	private is_tv_note(): boolean {
+		const file = this.app.workspace.getActiveFile();
+		if (!file || file.extension !== "md") return false;
+		return this.frontmatter_of(file)?.type === "tv";
+	}
 
 	private active_markdown_file(): TFile {
 		const file = this.app.workspace.getActiveFile();
@@ -728,7 +754,7 @@ function sanitize_file_name(name: string): string {
 /** Report a failed provider search and continue with no results from it. */
 function report_failed_search(provider: Provider, error: unknown): SearchResult[] {
 	const name = provider === "tmdb" ? "TMDB" : "TheTVDB";
-	console.warn(`Media Tracker: ${name} search failed`, error);
+	console.debug(`Media Tracker: ${name} search failed`, error);
 	new Notice(`Media Tracker: ${name} search failed (${(error as Error).message}).`);
 	return [];
 }
